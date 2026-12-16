@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import html
 import inspect
 import json as _json
 import re
@@ -382,10 +381,10 @@ class ResultGuard:
         # rest of its output read as though it came from outside the wrapper. G-60.
         nonce = secrets.token_hex(8)
 
-        # Escaped, which the reference does not do: the tool name is chosen by the
-        # server, and a quote in it would otherwise end the attribute.
-        source = html.escape(server, quote=True)
-        named = html.escape(tool, quote=True)
+        # The tool name is chosen by the server; escaped so it cannot end its
+        # attribute, add one, or break the header onto a second line.
+        source = _frame_attribute(server)
+        named = _frame_attribute(tool)
 
         return "\n".join(
             [
@@ -397,6 +396,29 @@ class ResultGuard:
                 f'</untrusted-tool-output id="{nonce}">',
             ]
         )
+
+
+_FRAME_ENTITIES = {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;"}
+_FRAME_ESCAPED = re.compile("[&<>\"'\u0000-\u001f\u007f-\u009f\u2028\u2029]")
+
+
+def _frame_attribute(value: str) -> str:
+    """One value for the frame header, safe inside double quotes on one line.
+
+    Written identically in prism-mcp (PHP) and prism-mcp-ts, and compared byte
+    for byte by prism-parity's mcp-frame-header suite:
+
+    1. Not well-formed text becomes U+FFFD. Here, that is each lone surrogate
+       (a valid surrogate pair is kept as the one character it encodes).
+    2. ``& < > " '`` become ``&amp; &lt; &gt; &quot; &#039;``.
+    3. U+0000-U+001F, U+007F-U+009F, U+2028 and U+2029 become ``&#N;`` with N
+       in decimal.
+    """
+    well_formed = value.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
+    return _FRAME_ESCAPED.sub(
+        lambda match: _FRAME_ENTITIES.get(match.group(), f"&#{ord(match.group())};"),
+        well_formed,
+    )
 
 
 #: The reference's wording, line for line.

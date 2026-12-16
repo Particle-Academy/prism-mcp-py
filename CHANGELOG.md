@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Frame header values now follow one rule, byte for byte the same as
+  prism-mcp (PHP) and prism-mcp-ts: `&`, `<`, `>`, `"` and `'` become entities, control and
+  line-separator characters become numeric references, and a lone surrogate
+  becomes U+FFFD. Ordinary tool and server names produce the same header as
+  before.
+- The single quote is now written `&#039;` rather than `&#x27;`, as in the
+  other two languages.
+- No breaking changes.
+
 ## 0.3.0
 
 - **Breaking:** empty trust allowlists raise before discovery, with a distinct
