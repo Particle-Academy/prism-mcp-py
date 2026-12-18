@@ -5,11 +5,29 @@
 - Frame header values now follow one rule, byte for byte the same as
   prism-mcp (PHP) and prism-mcp-ts: `&`, `<`, `>`, `"` and `'` become entities, control and
   line-separator characters become numeric references, and a lone surrogate
-  becomes U+FFFD. Ordinary tool and server names produce the same header as
-  before.
-- The single quote is now written `&#039;` rather than `&#x27;`, as in the
-  other two languages.
-- No breaking changes.
+  becomes U+FFFD. Bidirectional controls (U+061C, U+200E, U+200F,
+  U+202A-U+202E, U+2066-U+2069) become numeric references too. Ordinary tool
+  and server names produce the same header as before.
+- The single quote is written `&#039;`, as in the other two languages.
+- A failure during `call_tool()` carries fixed text, the code and numbers in
+  its message: `tool_denied`, `result_too_large` and
+  `mirrored_parameter_refused` name no server, tool or header. `McpError` has
+  `server` and `tool` for the application's own logs.
+- Error text from a tool call (`isError`) is framed with at most 2048 UTF-8
+  bytes of it, cut on a whole character and followed by `[truncated]` when
+  longer, counted as the server wrote it. `error_text()` applies the rule, and
+  `ResultGuard.guard()` takes `is_error=True` for error text. An error result
+  over the result limit is framed under this rule; a successful result over the
+  limit is refused with `result_too_large`.
+- A mirrored argument reaches its `Mcp-Param-*` header only when it has the
+  declared type (`string`, `integer` or `boolean`); otherwise the call is
+  refused with `mirrored_parameter_refused`. A value that is not plain printable
+  ASCII, has a leading or trailing space, or starts with `=?` is sent as
+  `=?base64?<base64 of its UTF-8>?=`, byte for byte as prism-mcp (PHP) and
+  prism-mcp-ts send it. A null, array or object argument sends no header.
+- A mirrored integer parameter accepts a finite whole float within 2^53 and
+  sends its integer text (`-0.0` is sent as `0`). Fractions, NaN, infinities,
+  booleans and larger floats are refused.
 
 ## 0.3.0
 

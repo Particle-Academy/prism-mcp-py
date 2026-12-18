@@ -1,0 +1,211 @@
+{
+  "source": "Expected Mcp-Param-V header for a schema property v of the given type; identical in prism-mcp, prism-mcp-ts and prism-mcp-py, except where a row lists outcomes per language.",
+  "rows": [
+    {
+      "type": "string",
+      "value": "eu-west",
+      "header": "eu-west"
+    },
+    {
+      "type": "string",
+      "value": "",
+      "header": ""
+    },
+    {
+      "type": "string",
+      "value": " lead",
+      "header": "=?base64?IGxlYWQ=?="
+    },
+    {
+      "type": "string",
+      "value": "trail ",
+      "header": "=?base64?dHJhaWwg?="
+    },
+    {
+      "type": "string",
+      "value": "a\r\nX-Other: 1",
+      "header": "=?base64?YQ0KWC1PdGhlcjogMQ==?="
+    },
+    {
+      "type": "string",
+      "value": "=?base64?YQ==?=",
+      "header": "=?base64?PT9iYXNlNjQ/WVE9PT89?="
+    },
+    {
+      "type": "string",
+      "value": "caf\u00e9",
+      "header": "=?base64?Y2Fmw6k=?="
+    },
+    {
+      "type": "string",
+      "value": "a\u2028b",
+      "header": "=?base64?YeKAqGI=?="
+    },
+    {
+      "type": "string",
+      "value": "tab\there",
+      "header": "=?base64?dGFiCWhlcmU=?="
+    },
+    {
+      "type": "string",
+      "value": "~!@#$%^&*()_+{}|:<>?",
+      "header": "~!@#$%^&*()_+{}|:<>?"
+    },
+    {
+      "type": "string",
+      "value": "a\u202eb",
+      "header": "=?base64?YeKArmI=?="
+    },
+    {
+      "type": "string",
+      "value": "nul\u0000x",
+      "header": "=?base64?bnVsAHg=?="
+    },
+    {
+      "type": "integer",
+      "value": 42,
+      "header": "42"
+    },
+    {
+      "type": "integer",
+      "value": -7,
+      "header": "-7"
+    },
+    {
+      "type": "integer",
+      "value": 0,
+      "header": "0"
+    },
+    {
+      "type": "integer",
+      "value": 3.5,
+      "refused": "mirrored_parameter_refused"
+    },
+    {
+      "type": "integer",
+      "value": "42",
+      "refused": "mirrored_parameter_refused"
+    },
+    {
+      "type": "integer",
+      "value": true,
+      "refused": "mirrored_parameter_refused"
+    },
+    {
+      "type": "integer",
+      "value": 3.0,
+      "header": "3"
+    },
+    {
+      "type": "integer",
+      "value": -0.0,
+      "header": "0"
+    },
+    {
+      "type": "integer",
+      "value": -42.0,
+      "header": "-42"
+    },
+    {
+      "type": "integer",
+      "value": 9007199254740992.0,
+      "header": "9007199254740992"
+    },
+    {
+      "type": "integer",
+      "value": -9007199254740992.0,
+      "header": "-9007199254740992"
+    },
+    {
+      "type": "integer",
+      "value": 1.8014398509481984e+16,
+      "refused": "mirrored_parameter_refused"
+    },
+    {
+      "type": "integer",
+      "value": 1.5e+300,
+      "refused": "mirrored_parameter_refused"
+    },
+    {
+      "type": "boolean",
+      "value": true,
+      "header": "true"
+    },
+    {
+      "type": "boolean",
+      "value": false,
+      "header": "false"
+    },
+    {
+      "type": "boolean",
+      "value": "true",
+      "refused": "mirrored_parameter_refused"
+    },
+    {
+      "type": "boolean",
+      "value": 1,
+      "refused": "mirrored_parameter_refused"
+    },
+    {
+      "type": "string",
+      "value": 42,
+      "refused": "mirrored_parameter_refused"
+    },
+    {
+      "type": "string",
+      "value": true,
+      "refused": "mirrored_parameter_refused"
+    },
+    {
+      "type": "string",
+      "value": null,
+      "header": null
+    },
+    {
+      "type": "string",
+      "value": [
+        "a"
+      ],
+      "header": null
+    },
+    {
+      "type": "string",
+      "value": {
+        "k": "v"
+      },
+      "header": null
+    },
+    {
+      "type": "integer",
+      "value": 9007199254740993,
+      "note": "Beyond 2^53 the outcome differs by language by design. A JSON number decodes to a double in prism-mcp-ts, so 2^53+1 arrives as 2^53.",
+      "outcomes": {
+        "php": {
+          "header": "9007199254740993"
+        },
+        "py": {
+          "header": "9007199254740993"
+        },
+        "ts": {
+          "header": "9007199254740992"
+        }
+      }
+    },
+    {
+      "type": "integer",
+      "value": 9223372036854775808,
+      "note": "Beyond 2^53 the outcome differs by language by design. 2^63 decodes to a float in prism-mcp and a double in prism-mcp-ts, both refused; prism-mcp-py keeps the integer exactly.",
+      "outcomes": {
+        "php": {
+          "refused": "mirrored_parameter_refused"
+        },
+        "py": {
+          "header": "9223372036854775808"
+        },
+        "ts": {
+          "refused": "mirrored_parameter_refused"
+        }
+      }
+    }
+  ]
+}

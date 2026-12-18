@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import inspect
 import json as _json
+import math
 import re
 import secrets
 import warnings
@@ -14,6 +16,7 @@ from enum import Enum
 from typing import Any, Literal, cast
 
 __all__ = [
+    "ERROR_TEXT_LIMIT",
     "KNOWN_PROTOCOL_VERSIONS",
     "LATEST_PROTOCOL_VERSION",
     "PROTOCOL_VERSIONS",
@@ -30,6 +33,7 @@ __all__ = [
     "TrustPolicy",
     "allow_all",
     "deny_all",
+    "error_text",
     "is_stateless_protocol",
 ]
 
@@ -56,10 +60,26 @@ class ErrorCode(str, Enum):
 
 
 class McpError(Exception):
-    def __init__(self, code: ErrorCode | str, message: str) -> None:
+    """A failure with a stable code.
+
+    ``server`` and ``tool`` name what the failure concerns, for the
+    application's own logs. A failure on the call path becomes a tool error the
+    model reads, so the message carries fixed text, the code and numbers.
+    """
+
+    def __init__(
+        self,
+        code: ErrorCode | str,
+        message: str,
+        *,
+        server: str | None = None,
+        tool: str | None = None,
+    ) -> None:
         super().__init__(message)
         self.code: str = code.value if isinstance(code, ErrorCode) else code
         self.message = message
+        self.server = server
+        self.tool = tool
 
 
 def _as_dict(value: Any) -> dict[str, Any]:
@@ -347,17 +367,24 @@ class ResultGuard:
         self._frame_provenance = frame_provenance
         self._filter = filter
 
-    def guard(self, server: str, tool: str, text: str) -> str:
+    def guard(self, server: str, tool: str, text: str, *, is_error: bool = False) -> str:
+        """Frame a result. ``is_error`` frames error text, which is capped by
+        :func:`error_text` rather than refused over ``max_bytes``."""
+        if is_error:
+            text = error_text(text)
         size = len(text.encode("utf-8"))
 
         # REFUSED LOUDLY rather than truncated. A truncated result is a result
-        # the model will reason about as though it were complete.
-        if self._max_bytes > 0 and size > self._max_bytes:
+        # the model will reason about as though it were complete. Error text is
+        # the exception: it has its own bound, error_text(), and is marked when cut.
+        if not is_error and self._max_bytes > 0 and size > self._max_bytes:
             raise McpError(
                 ErrorCode.RESULT_TOO_LARGE,
-                f"The tool [{tool}] on server [{server}] returned {size} bytes, over the "
+                f"The MCP tool returned {size} bytes, over the "
                 f"{self._max_bytes}-byte cap. A cap is the only bound on how many tokens a remote "
                 "party can spend on your behalf.",
+                server=server,
+                tool=tool,
             )
 
         filtered = self._filter(server, tool, text) if self._filter is not None else text
@@ -399,7 +426,9 @@ class ResultGuard:
 
 
 _FRAME_ENTITIES = {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;"}
-_FRAME_ESCAPED = re.compile("[&<>\"'\u0000-\u001f\u007f-\u009f\u2028\u2029]")
+_FRAME_ESCAPED = re.compile(
+    "[&<>\"'\u0000-\u001f\u007f-\u009f\u2028\u2029\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]"
+)
 
 
 def _frame_attribute(value: str) -> str:
@@ -505,14 +534,98 @@ class MirroredParameters:
             for segment in parameter["path"]:
                 value = value.get(segment) if isinstance(value, dict) else None
 
-            if value is None:
+            # An array or object is never a header value, as in the reference.
+            if value is None or isinstance(value, (dict, list)):
                 continue
 
-            headers[f"Mcp-Param-{name}"] = (
-                "true" if value is True else "false" if value is False else str(value)
+            headers[f"Mcp-Param-{name}"] = _encode_header_value(
+                _stringify_mirrored(value, parameter["type"])
             )
 
         return headers
+
+
+def _stringify_mirrored(value: Any, kind: str) -> str:
+    """The model's argument as the declared type writes it, or a refusal.
+
+    Raised during the call, so the model reads it: fixed text and the type only.
+    A finite whole float within 2**53 is accepted for an integer, as its integer
+    text.
+    """
+    if kind == "boolean" and isinstance(value, bool):
+        return "true" if value else "false"
+    if kind == "integer" and type(value) is int:
+        return str(value)
+    if (
+        kind == "integer"
+        and type(value) is float
+        and math.isfinite(value)
+        and value.is_integer()
+        and abs(value) <= 2**53
+    ):
+        return str(int(value))
+    if kind == "string" and isinstance(value, str):
+        return value
+
+    named = kind if kind in ("boolean", "integer") else "string"
+    raise McpError(
+        ErrorCode.MIRRORED_PARAMETER_REFUSED,
+        f"A mirrored argument is not a {named} and cannot be sent as one. The call was not made.",
+    )
+
+
+_PLAIN_HEADER_VALUE = re.compile(r"[\x20-\x7e]*")
+
+
+def _encode_header_value(value: str) -> str:
+    """A header value as the reference writes it.
+
+    Plain printable ASCII with no leading or trailing space and no ``=?`` prefix
+    travels as it is; anything else travels as ``=?base64?<base64 of its
+    UTF-8>?=``, so a model's text never forms a raw header value.
+    """
+    plain = (
+        _PLAIN_HEADER_VALUE.fullmatch(value) is not None
+        and not value.startswith(" ")
+        and not value.endswith(" ")
+        and not value.startswith("=?")
+    )
+    if plain:
+        return value
+    encoded = base64.b64encode(_well_formed(value).encode("utf-8")).decode("ascii")
+    return f"=?base64?{encoded}?="
+
+
+def _well_formed(value: str) -> str:
+    """Lone surrogates as U+FFFD; a surrogate pair as the one character it encodes."""
+    return value.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
+
+
+#: The most bytes of error text a framed failure carries.
+ERROR_TEXT_LIMIT = 2048
+
+
+def error_text(text: str) -> str:
+    """Error text from a server, cut for the error path before it is framed.
+
+    Over the limit, the longest prefix of at most 2048 UTF-8 bytes that ends on
+    a whole character, followed by ``[truncated]``. Counted as the server wrote
+    it, before anything is escaped. The same rule is written in prism-mcp and
+    prism-mcp-ts.
+    """
+    text = _well_formed(text)
+    if len(text.encode("utf-8")) <= ERROR_TEXT_LIMIT:
+        return text
+
+    size = 0
+    end = 0
+    for character in text:
+        width = len(character.encode("utf-8"))
+        if size + width > ERROR_TEXT_LIMIT:
+            break
+        size += width
+        end += 1
+    return text[:end] + "[truncated]"
 
 
 def _walk_schema(
@@ -754,16 +867,38 @@ class Client:
         if not verdict:
             raise McpError(
                 ErrorCode.TOOL_DENIED,
-                f"The gate refused the call to [{tool.name}] on server [{self._server}].",
+                "The gate refused this MCP tool call.",
+                server=self._server,
+                tool=tool.name,
             )
 
-        mirrored = MirroredParameters.from_schema(tool.name, tool.input_schema)
+        # A definition that did not come through list_tools() is checked here
+        # too. That check's reasons name the tool and its schema, so the model
+        # gets fixed text instead.
+        try:
+            mirrored = MirroredParameters.from_schema(tool.name, tool.input_schema)
+        except McpError as refused:
+            if refused.code != ErrorCode.MIRRORED_PARAMETER_REFUSED.value:
+                raise
+            raise McpError(
+                refused.code,
+                "The tool's mirrored parameters are not usable. The call was not made.",
+                server=self._server,
+                tool=tool.name,
+            ) from None
+
+        try:
+            headers = mirrored.headers_for(arguments)
+        except McpError as refused:
+            raise McpError(
+                refused.code, refused.message, server=self._server, tool=tool.name
+            ) from None
 
         reply = await self._transport(
             TransportRequest(
                 "tools/call",
                 {"name": tool.name, "arguments": arguments},
-                mirrored.headers_for(arguments),
+                headers,
             )
         )
 
@@ -782,7 +917,9 @@ class Client:
             if isinstance(part, dict)
         )
 
+        is_error = "isError" in reply and reply["isError"] is not False
+
         return ToolResult(
-            text=self._guard.guard(self._server, tool.name, text),
-            is_error="isError" in reply and reply["isError"] is not False,
+            text=self._guard.guard(self._server, tool.name, text, is_error=is_error),
+            is_error=is_error,
         )
