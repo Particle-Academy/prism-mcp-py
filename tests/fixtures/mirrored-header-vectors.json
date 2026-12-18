@@ -109,12 +109,34 @@
     {
       "type": "integer",
       "value": 9007199254740992.0,
-      "header": "9007199254740992"
+      "note": "prism-mcp-ts receives parsed values only, where 2^53 and 2^53+1 are the same number, so it refuses every integer beyond 2^53-1 rather than send a changed value.",
+      "outcomes": {
+        "php": {
+          "header": "9007199254740992"
+        },
+        "py": {
+          "header": "9007199254740992"
+        },
+        "ts": {
+          "refused": "mirrored_parameter_refused"
+        }
+      }
     },
     {
       "type": "integer",
       "value": -9007199254740992.0,
-      "header": "-9007199254740992"
+      "note": "prism-mcp-ts receives parsed values only, where 2^53 and 2^53+1 are the same number, so it refuses every integer beyond 2^53-1 rather than send a changed value.",
+      "outcomes": {
+        "php": {
+          "header": "-9007199254740992"
+        },
+        "py": {
+          "header": "-9007199254740992"
+        },
+        "ts": {
+          "refused": "mirrored_parameter_refused"
+        }
+      }
     },
     {
       "type": "integer",
@@ -178,7 +200,7 @@
     {
       "type": "integer",
       "value": 9007199254740993,
-      "note": "Beyond 2^53 the outcome differs by language by design. A JSON number decodes to a double in prism-mcp-ts, so 2^53+1 arrives as 2^53.",
+      "note": "Beyond 2^53 the outcome differs by language by design. prism-mcp-ts receives parsed values only, where 2^53 and 2^53+1 are the same number, so it refuses every integer beyond 2^53-1 rather than send a changed value.",
       "outcomes": {
         "php": {
           "header": "9007199254740993"
@@ -187,7 +209,7 @@
           "header": "9007199254740993"
         },
         "ts": {
-          "header": "9007199254740992"
+          "refused": "mirrored_parameter_refused"
         }
       }
     },
