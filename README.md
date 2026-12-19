@@ -91,7 +91,11 @@ Every result passes through a `ResultGuard` before it reaches you:
   `result_too_large` instead of being truncated. Set a smaller explicit bound
   when needed; `0` disables it.
 - The text is wrapped in an `<untrusted-tool-output>` tag with a random id per
-  result, so the server's output cannot close the wrapper.
+  result, so the server's output cannot close the wrapper. The server's text
+  inside the tag is escaped: `&`, `<` and `>` become entities, and carriage
+  return, NUL and the other control characters except tab and line feed,
+  U+007F-U+009F, U+2028, U+2029 and the bidirectional controls become numeric
+  references. Tab and line feed are kept, and a lone surrogate becomes U+FFFD.
 - A `filter` callable `(server, tool, text) -> text` runs before framing, if you
   pass one. It must be synchronous; one that returns anything but `str` (an
   `async def` filter returns a coroutine) raises `TypeError`.
@@ -102,7 +106,13 @@ and the guard does not scan the text for injection strings.
 Text parts are joined in order. Nontext or malformed object parts produce
 explicit markers such as `[image content omitted: this release passes text
 through only]`; their data and stray `text` fields are not forwarded. Missing
-or nonstring type labels are labelled `unknown`. The same bounds, filter and frame apply to errors.
+or nonstring type labels are labelled `unknown`. The same filter and frame apply
+to errors. Error text is capped at 2048 UTF-8 bytes, cut on a whole character
+and followed by `[truncated]` (`error_text()` applies the rule), so an error
+result over `max_bytes` is framed rather than refused. A failed call's message
+carries fixed text, its code and numbers; the server and tool are on
+`McpError.server` and `McpError.tool`. With `frame_provenance=False` the text is
+neither framed nor escaped.
 
 Only an absent `isError` or literal `False` reports success. Every other present
 value, including `None`, `0`, an empty string or a container, sets
@@ -117,7 +127,13 @@ break the rules (an invalid header name, two arguments mirrored to the same
 header) raises `mirrored_parameter_refused` if your allowlist names it explicitly.
 With wildcard trust it is excluded. `client.excluded()` returns a detached
 dictionary of excluded names and reasons, reset on each discovery. Treat those
-reasons as untrusted server data. Mirrored header value encoding is unchanged.
+reasons as untrusted server data. A model's argument reaches its `Mcp-Param-*`
+header only when it has the declared type (`string`, `integer` or `boolean`);
+a null, list or dict sends no header, and any other value of another type is
+refused with `mirrored_parameter_refused` and the call is not sent. A
+value that is not plain printable ASCII, has a leading or trailing space, or
+starts with `=?` is sent as `=?base64?<base64 of its UTF-8>?=`. A whole float
+within 2^53 is sent as its integer text.
 
 ## Protocol
 

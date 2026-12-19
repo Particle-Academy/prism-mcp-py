@@ -73,10 +73,12 @@ def test_default_cap_is_262144_utf8_bytes() -> None:
 
 
 def test_error_cannot_bypass_the_cap() -> None:
+    # The error path carries at most 2048 bytes of the server's text, marked.
     client, _ = client_for({"content": [{"type": "text", "text": "a" * 262145}], "isError": True})
-    with pytest.raises(McpError) as caught:
-        asyncio.run(client.call_tool(TOOL))
-    assert caught.value.code == "result_too_large"
+    result = asyncio.run(client.call_tool(TOOL))
+    assert result.is_error is True
+    assert "a" * 2048 + "[truncated]" in result.text
+    assert "a" * 2049 not in result.text
 
 
 def test_omission_markers_keep_order_without_exposing_nontext_values() -> None:
