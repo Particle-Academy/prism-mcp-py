@@ -148,7 +148,7 @@ def frame_body(text: str) -> str:
         ("x" * 2048, "x" * 2048),
         ("x" * 2047 + "\u00e9tail", "x" * 2047 + "[truncated]"),
         ("x" * 2046 + "\U0001f600", "x" * 2046 + "[truncated]"),
-        ("&" * 3000, "&" * 2048 + "[truncated]"),
+        ("&" * 3000, "&amp;" * 2048 + "[truncated]"),
     ],
     ids=["exactly-2048-kept", "two-byte-boundary", "four-byte-boundary", "counted-before-escaping"],
 )
