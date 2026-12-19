@@ -129,10 +129,11 @@ With wildcard trust it is excluded. `client.excluded()` returns a detached
 dictionary of excluded names and reasons, reset on each discovery. Treat those
 reasons as untrusted server data. A model's argument reaches its `Mcp-Param-*`
 header only when it has the declared type (`string`, `integer` or `boolean`);
-otherwise the call is refused with `mirrored_parameter_refused` and not sent. A
+a null, list or dict sends no header, and any other value of another type is
+refused with `mirrored_parameter_refused` and the call is not sent. A
 value that is not plain printable ASCII, has a leading or trailing space, or
 starts with `=?` is sent as `=?base64?<base64 of its UTF-8>?=`. A whole float
-within 2^53 is sent as its integer text; a null, list or dict sends no header.
+within 2^53 is sent as its integer text.
 
 ## Protocol
 
