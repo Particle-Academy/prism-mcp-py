@@ -370,6 +370,9 @@ class ResultGuard:
     def guard(self, server: str, tool: str, text: str, *, is_error: bool = False) -> str:
         """Frame a result. ``is_error`` frames error text, which is capped by
         :func:`error_text` rather than refused over ``max_bytes``."""
+        # Made well-formed first, so the cap counts well-formed text and a lone
+        # surrogate cannot make the size check raise.
+        text = _well_formed(text)
         if is_error:
             text = error_text(text)
         size = len(text.encode("utf-8"))
@@ -400,6 +403,8 @@ class ResultGuard:
                 "An async filter is not supported; redact synchronously."
             )
 
+        filtered = _well_formed(filtered)
+
         if not self._frame_provenance:
             return filtered
 
@@ -418,7 +423,7 @@ class ResultGuard:
                 f'<untrusted-tool-output source="mcp:{source}" tool="{named}" id="{nonce}">',
                 _RESULT_PREAMBLE,
                 "",
-                filtered,
+                _frame_body(filtered),
                 "",
                 f'</untrusted-tool-output id="{nonce}">',
             ]
@@ -447,6 +452,31 @@ def _frame_attribute(value: str) -> str:
     return _FRAME_ESCAPED.sub(
         lambda match: _FRAME_ENTITIES.get(match.group(), f"&#{ord(match.group())};"),
         well_formed,
+    )
+
+
+_BODY_ESCAPED = re.compile(
+    "[&<>\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029\u061c\u200e\u200f"
+    "\u202a-\u202e\u2066-\u2069]"
+)
+
+
+def _frame_body(text: str) -> str:
+    """The server's text for the frame body, unable to forge the frame or hide.
+
+    Written identically in prism-mcp (PHP) and prism-mcp-ts:
+
+    1. ``& < >`` become ``&amp; &lt; &gt;``, so no line can open or close a frame.
+    2. CR, NUL and every other C0 control except TAB and LF, U+007F-U+009F,
+       U+2028, U+2029 and the bidirectional controls U+061C, U+200E, U+200F,
+       U+202A-U+202E and U+2066-U+2069 become ``&#N;`` in decimal.
+
+    TAB and LF stay as they are, so a multi-line result stays multi-line. Quotes
+    are not escaped: the body is not an attribute.
+    """
+    return _BODY_ESCAPED.sub(
+        lambda match: _FRAME_ENTITIES.get(match.group(), f"&#{ord(match.group())};"),
+        text,
     )
 
 

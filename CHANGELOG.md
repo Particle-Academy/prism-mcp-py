@@ -9,13 +9,24 @@
   U+202A-U+202E, U+2066-U+2069) become numeric references too. Ordinary tool
   and server names produce the same header as before.
 - The single quote is written `&#039;`, as in the other two languages.
+- **Behavior change:** the server's text in the result frame body is escaped.
+  `&`, `<` and `>` become `&amp;`, `&lt;` and `&gt;`; carriage return, NUL and
+  every other control character except tab and line feed, U+007F-U+009F,
+  U+2028, U+2029 and the bidirectional controls become numeric references.
+  Tab and line feed are kept, so multi-line text stays multi-line, and quotes
+  are kept. A lone surrogate becomes U+FFFD in the body as in the header,
+  before error text is capped, on the success path as well as the error path.
+  A consumer filter receives the server's text unescaped, and what it returns
+  is made well-formed and escaped. The rule is the same in prism-mcp (PHP) and
+  prism-mcp-ts.
 - A failure during `call_tool()` carries fixed text, the code and numbers in
   its message: `tool_denied`, `result_too_large` and
   `mirrored_parameter_refused` name no server, tool or header. `McpError` has
   `server` and `tool` for the application's own logs.
 - Error text from a tool call (`isError`) is framed with at most 2048 UTF-8
   bytes of it, cut on a whole character and followed by `[truncated]` when
-  longer, counted as the server wrote it. `error_text()` applies the rule, and
+  longer, counted after the text is made well-formed and before it is escaped.
+  `error_text()` applies the rule, and
   `ResultGuard.guard()` takes `is_error=True` for error text. An error result
   over the result limit is framed under this rule; a successful result over the
   limit is refused with `result_too_large`.
