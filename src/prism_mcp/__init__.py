@@ -456,10 +456,11 @@ def _frame_attribute(value: str) -> str:
     )
 
 
+#: The header's set without quotes; TAB and LF are matched and kept as they are.
 _BODY_ESCAPED = re.compile(
-    "[&<>\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029\u061c\u200e\u200f"
-    "\u202a-\u202e\u2066-\u2069]"
+    "[&<>\u0000-\u001f\u007f-\u009f\u2028\u2029\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]"
 )
+_BODY_RAW = frozenset({"\t", "\n"})
 
 
 def _frame_body(text: str) -> str:
@@ -476,7 +477,11 @@ def _frame_body(text: str) -> str:
     are not escaped: the body is not an attribute.
     """
     return _BODY_ESCAPED.sub(
-        lambda match: _FRAME_ENTITIES.get(match.group(), f"&#{ord(match.group())};"),
+        lambda match: (
+            match.group()
+            if match.group() in _BODY_RAW
+            else _FRAME_ENTITIES.get(match.group(), f"&#{ord(match.group())};")
+        ),
         text,
     )
 
