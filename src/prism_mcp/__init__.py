@@ -445,8 +445,9 @@ def _frame_attribute(value: str) -> str:
     1. Not well-formed text becomes U+FFFD. Here, that is each lone surrogate
        (a valid surrogate pair is kept as the one character it encodes).
     2. ``& < > " '`` become ``&amp; &lt; &gt; &quot; &#039;``.
-    3. U+0000-U+001F, U+007F-U+009F, U+2028 and U+2029 become ``&#N;`` with N
-       in decimal.
+    3. U+0000-U+001F, U+007F-U+009F, U+2028, U+2029 and the bidirectional
+       controls U+061C, U+200E, U+200F, U+202A-U+202E and U+2066-U+2069 become
+       ``&#N;`` with N in decimal.
     """
     well_formed = value.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
     return _FRAME_ESCAPED.sub(
@@ -462,7 +463,7 @@ _BODY_ESCAPED = re.compile(
 
 
 def _frame_body(text: str) -> str:
-    """The server's text for the frame body, unable to forge the frame or hide.
+    """The server's text for the frame body: unable to open or close a frame.
 
     Written identically in prism-mcp (PHP) and prism-mcp-ts:
 

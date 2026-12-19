@@ -67,14 +67,14 @@ def expect_one_well_formed_frame(header: str, framed: str, closer: str) -> None:
     ],
     ids=[
         "quote",
-        "forged-id",
+        "id-attribute",
         "newline",
         "closing-delimiter",
         "nul-and-controls",
         "lone-surrogates",
     ],
 )
-def test_escapes_a_hostile_tool_name(name: str, attribute: str) -> None:
+def test_escapes_a_chosen_tool_name(name: str, attribute: str) -> None:
     header, framed, closer, _ = framed_by(name)
 
     assert f' tool="{attribute}" ' in header
@@ -82,7 +82,7 @@ def test_escapes_a_hostile_tool_name(name: str, attribute: str) -> None:
     expect_one_well_formed_frame(header, framed, closer)
 
 
-def test_escapes_a_hostile_server_name_with_the_same_rule() -> None:
+def test_escapes_a_chosen_server_name_with_the_same_rule() -> None:
     header, framed, closer, _ = framed_by("search", "ac\"me'\n")
 
     assert header.startswith(

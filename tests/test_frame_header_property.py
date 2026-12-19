@@ -1,7 +1,6 @@
 """Mirrors prism-mcp-ts/test/frame-header-property.test.ts.
 
-Generated server and tool names, built from fragments a hostile server might
-choose, sent through the consumer path (list_tools, then call_tool). The oracle
+Generated server and tool names, built from fragments a server can choose, sent through the consumer path (list_tools, then call_tool). The oracle
 never re-implements the escape: it decodes the header back to the original
 value and checks the frame's shape.
 """
@@ -40,7 +39,7 @@ ENTITY = re.compile(r"&(amp|lt|gt|quot|#(\d+));")
 NAMED = {"amp": "&", "lt": "<", "gt": ">", "quot": '"'}
 
 
-def hostile_value(rng: random.Random, pool: tuple[str, ...]) -> str:
+def chosen_value(rng: random.Random, pool: tuple[str, ...]) -> str:
     return "".join(rng.choice(pool) for _ in range(rng.randint(1, 8)))
 
 
@@ -100,19 +99,17 @@ def expect_frame_holds(server: str, tool: str, is_error: bool) -> None:
 def test_one_well_formed_header_decodes_back_to_any_generated_tool_name() -> None:
     rng = random.Random(0x5EED0001)
     for run in range(300):
-        expect_frame_holds("acme", hostile_value(rng, FRAGMENTS), run % 2 == 1)
+        expect_frame_holds("acme", chosen_value(rng, FRAGMENTS), run % 2 == 1)
 
 
 def test_one_well_formed_header_decodes_back_to_any_generated_server_name() -> None:
     rng = random.Random(0x5EED0002)
     for run in range(300):
-        expect_frame_holds(
-            hostile_value(rng, FRAGMENTS), hostile_value(rng, FRAGMENTS), run % 2 == 1
-        )
+        expect_frame_holds(chosen_value(rng, FRAGMENTS), chosen_value(rng, FRAGMENTS), run % 2 == 1)
 
 
 def test_lone_surrogates_are_replaced_and_every_other_character_kept() -> None:
     rng = random.Random(0x5EED0003)
     for run in range(200):
         pool = FRAGMENTS + (HIGH_SURROGATES if run % 2 == 0 else LOW_SURROGATES)
-        expect_frame_holds(hostile_value(rng, pool), hostile_value(rng, pool), run % 2 == 1)
+        expect_frame_holds(chosen_value(rng, pool), chosen_value(rng, pool), run % 2 == 1)

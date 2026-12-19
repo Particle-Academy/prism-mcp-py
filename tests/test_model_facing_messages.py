@@ -236,3 +236,43 @@ def test_a_mirrored_argument_matches_the_shared_vector(vector: dict[str, Any]) -
         assert "Mcp-Param-V" not in headers
     else:
         assert headers["Mcp-Param-V"] == row["header"]
+
+
+@pytest.mark.parametrize("vector", VECTORS, ids=[json.dumps(row) for row in VECTORS])
+def test_a_mirrored_argument_on_the_wire_is_what_the_shared_vector_says(
+    vector: dict[str, Any],
+) -> None:
+    # Entered where a consumer's call enters: call_tool(), and read off the
+    # request the transport was handed. A refused argument sends no call.
+    row = {**vector, **vector.get("outcomes", {}).get("py", {})}
+    sent: list[TransportRequest] = []
+
+    async def transport(request: TransportRequest) -> Any:
+        sent.append(request)
+        return {"content": [{"type": "text", "text": "ok"}]}
+
+    mcp = Client("acme", transport, TrustPolicy.allowing_every_tool())
+    tool = ToolDefinition(
+        "t",
+        "",
+        {"type": "object", "properties": {"v": {"type": row["type"], "x-mcp-header": "V"}}},
+    )
+
+    def call() -> Any:
+        return asyncio.run(mcp.call_tool(tool, {"v": row["value"]}))
+
+    def calls() -> list[TransportRequest]:
+        return [request for request in sent if request.method == "tools/call"]
+
+    if "refused" in row:
+        assert failure(call).code == row["refused"]
+        assert calls() == []
+        return
+
+    call()
+    assert len(calls()) == 1
+    headers = calls()[0].headers
+    if row["header"] is None:
+        assert "Mcp-Param-V" not in headers
+    else:
+        assert headers["Mcp-Param-V"] == row["header"]
