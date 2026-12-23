@@ -37,7 +37,7 @@
   A consumer filter receives the server's text unescaped, and what it returns
   is made well-formed and escaped. The rule is the same in prism-mcp (PHP) and
   prism-mcp-ts.
-- A failure during `call_tool()` carries fixed text and numbers in
+- An `McpError` from `call_tool()` carries fixed text and numbers in
   its message: `tool_denied`, `result_too_large` and
   `mirrored_parameter_refused` name no server, tool or header. `McpError` has
   `server` and `tool` for the application's own logs. The code is on `code`, not in
@@ -68,7 +68,9 @@
   with its frame, when the server and the tool name have one letter each. Before, it
   was 262,613.
 - README: limiting the size and time of an answer is your transport's work, and
-  `aiohttp` and `requests` follow redirects unless told otherwise.
+  `aiohttp` and `requests` follow redirects unless told otherwise. The transport gives
+  back the `result` of the answer, and raises when the answer holds a JSON-RPC `error`.
+  What your transport, gate or filter raises passes through `call_tool()` unchanged.
 
 ## 0.3.0
 

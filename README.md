@@ -42,6 +42,11 @@ Your transport also has to limit the size of an answer and the time it may take.
 `max_bytes` counts only what the transport has already read, and it does not apply
 to error text.
 
+Give back the `result` of the answer. When the answer holds a JSON-RPC `error`, raise:
+handed back as it is, it comes out as a success with no text. What your transport, gate
+or filter raises passes through `call_tool()` unchanged. Do not put the server's words in
+it, or do not give it to a model.
+
 **Breaking change in 0.2.0:** `list_tools()` and `call_tool()` must be awaited,
 and the transport must return an awaitable. Run `search_docs()` in your
 application's event loop. A synchronous embedder must manage that loop itself;
@@ -133,8 +138,9 @@ through only]`; their data and stray `text` fields are not forwarded. Missing
 or nonstring type labels are labelled `unknown`. The same filter and frame apply
 to errors. What the filter returns for error text is capped at 2048 UTF-8 bytes,
 cut on a whole character and followed by `[truncated]` (`error_text()` applies the
-rule), so an error result over `max_bytes` is framed rather than refused. A failed
-call's message carries fixed text and numbers. The code is on `McpError.code`, and
+rule), so an error result over `max_bytes` is framed rather than refused. An
+`McpError` from `call_tool()` carries fixed text and numbers in its message. The code
+is on `McpError.code`, and
 the server and tool are on `McpError.server` and `McpError.tool`; a
 `protocol_failure` sets neither of the two. With `frame_provenance=False` the text
 is neither framed nor escaped, and error text is still cut.
