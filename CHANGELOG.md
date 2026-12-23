@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.1
 
 - Frame header values now follow one rule, byte for byte the same as
   prism-mcp (PHP) and prism-mcp-ts: `&`, `<`, `>`, `"` and `'` become entities, control and
@@ -39,6 +39,8 @@
 - A mirrored integer parameter accepts a finite whole float within 2^53 and
   sends its integer text (`-0.0` is sent as `0`). Fractions, NaN, infinities,
   booleans and larger floats are refused.
+- A mirrored header name must be a complete HTTP token. A name that ends in a line
+  feed is refused like any other invalid name.
 
 ## 0.3.0
 
