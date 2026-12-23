@@ -114,6 +114,12 @@ carries fixed text, its code and numbers; the server and tool are on
 `McpError.server` and `McpError.tool`. With `frame_provenance=False` the text is
 neither framed nor escaped.
 
+The tag covers what a tool call returns. A tool's name, title, description and
+input schema come from `list_tools()` as the server wrote them, neither framed nor
+escaped, and so do the names and reasons in `client.excluded()`. Trust and pins are
+the protection for what reaches your model as a tool. Frame the rest yourself before
+you give it to a model.
+
 Only an absent `isError` or literal `False` reports success. Every other present
 value, including `None`, `0`, an empty string or a container, sets
 `result.is_error` to `True`. Tool failure remains a guarded result; transport
