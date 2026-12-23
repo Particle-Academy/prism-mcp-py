@@ -60,6 +60,9 @@ follows. So nothing is offered until you say what you trust.
 - **Pins.** Pass `pins={name: digest}`. `ToolDefinition.digest()` covers the
   tool's name, title, description and input schema, so a server that rewrites a
   description after you trusted it is refused with `tool_definition_changed`.
+  A pin that is `None`, empty or not text, as an unset environment value leaves it,
+  is refused with `server_not_configured` when the policy is built, and so are pins
+  that are not a mapping.
 
 Wildcard trust also permits discovery of an empty server. Missing explicitly
 configured tool names produce a native `McpDiagnosticWarning`. To handle the
@@ -94,7 +97,9 @@ Every result passes through a `ResultGuard` before it reaches you:
 
 - A result over `max_bytes` (262,144 UTF-8 bytes by default) raises
   `result_too_large` instead of being truncated. Set a smaller explicit bound
-  when needed; `0` disables it.
+  when needed; `0` disables it. The limit counts the text before it is escaped, so
+  the model can read more than the limit: 262,144 times `&` arrives as 1,311,189
+  bytes with its frame, when the server and the tool name have one letter each.
 - The text is wrapped in an `<untrusted-tool-output>` tag with a random id per
   result, so the server's output cannot close the wrapper. The server's text
   inside the tag is escaped: `&`, `<` and `>` become entities, and carriage

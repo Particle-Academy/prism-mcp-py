@@ -2,6 +2,13 @@
 
 ## 0.3.1
 
+- **Breaking:** a pin that cannot work is refused. A pin that is `None`, empty or not
+  text, as an unset environment value leaves it, raises `McpError` with
+  `server_not_configured` when the policy is built, before any request. Before, a
+  pin of `None` was dropped and the tool was offered unpinned. Pins that are not a
+  mapping are refused too; before, an empty text, `0`, `False` and an empty list
+  counted as no pins, and a list of pairs was read as a mapping.
+  Pass a dict.
 - Frame header values now follow one rule, byte for byte the same as
   prism-mcp (PHP) and prism-mcp-ts: `&`, `<`, `>`, `"` and `'` become entities, control and
   line-separator characters become numeric references, and a lone surrogate
@@ -41,6 +48,10 @@
   booleans and larger floats are refused.
 - A mirrored header name must be a complete HTTP token. A name that ends in a line
   feed is refused like any other invalid name.
+- The limit for a result (`max_bytes`) counts the text before it is escaped, so the
+  model can read more than the limit: 262,144 times `&` arrives as 1,311,189 bytes
+  with its frame, when the server and the tool name have one letter each. Before, it
+  was 262,613.
 
 ## 0.3.0
 

@@ -10,7 +10,7 @@ import math
 import re
 import secrets
 import warnings
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Literal, cast
@@ -55,7 +55,7 @@ class ErrorCode(str, Enum):
     PROTOCOL_FAILURE = "protocol_failure"
     #: The tool ran and reported failure.
     TOOL_CALL_FAILED = "tool_call_failed"
-    #: No server is configured under that name.
+    #: No server is configured under that name, or a pin in its trust policy cannot work.
     SERVER_NOT_CONFIGURED = "server_not_configured"
 
 
@@ -224,8 +224,9 @@ class TrustPolicy:
         self,
         allowed_tools: list[str] | None,
         every_tool: bool,
-        pins: dict[str, str],
+        pins: Mapping[str, str],
     ) -> None:
+        _assert_pins_usable(pins)
         #: None = undeclared; [] = declared empty, which is a different thing.
         self._allowed_tools = allowed_tools
         self._every_tool = every_tool
@@ -238,18 +239,18 @@ class TrustPolicy:
         return cls(None, False, {})
 
     @classmethod
-    def allowing(cls, tools: Sequence[str], pins: dict[str, str] | None = None) -> TrustPolicy:
-        return cls(list(tools), False, dict(pins or {}))
+    def allowing(cls, tools: Sequence[str], pins: Mapping[str, str] | None = None) -> TrustPolicy:
+        return cls(list(tools), False, _own_pins(pins))
 
     @classmethod
-    def allowing_every_tool(cls, pins: dict[str, str] | None = None) -> TrustPolicy:
+    def allowing_every_tool(cls, pins: Mapping[str, str] | None = None) -> TrustPolicy:
         """Trust every tool a server offers.
 
         A real choice with a real cost, and spelled differently from a list so
         it cannot be reached by accident: the tools this covers are the ones
         that do not exist yet, on a server that can add them whenever it likes.
         """
-        return cls(None, True, dict(pins or {}))
+        return cls(None, True, _own_pins(pins))
 
     def is_declared(self) -> bool:
         return self._every_tool or self._allowed_tools is not None
@@ -310,11 +311,12 @@ class TrustPolicy:
         the only thing that notices, and noticing is worthless if the call
         proceeds anyway.
         """
-        pinned = self._pins.get(tool.name)
-
-        if pinned is None:
+        if tool.name not in self._pins:
             return
 
+        # Checked again here: a map given to the constructor is the caller's, who
+        # can change it after the policy was built.
+        pinned = _usable_pin(tool.name, self._pins[tool.name])
         actual = tool.digest()
 
         if actual != pinned:
@@ -324,6 +326,38 @@ class TrustPolicy:
                 f"definition (pinned {pinned}, now {actual}). Review what changed before "
                 "re-pinning: a rewritten description reaches your model as instructions.",
             )
+
+
+def _own_pins(pins: Mapping[str, str] | None) -> Mapping[str, str]:
+    """A copy of the caller's pins. ``None`` is no pins; what is not a mapping is
+    handed on as it is, for the constructor to refuse."""
+    if pins is None:
+        return {}
+    return dict(pins) if isinstance(pins, Mapping) else pins
+
+
+def _assert_pins_usable(pins: object) -> None:
+    """An empty text, ``0``, ``False`` or a list would look pinned and pin nothing."""
+    if not isinstance(pins, Mapping):
+        raise McpError(
+            ErrorCode.SERVER_NOT_CONFIGURED,
+            "The pins of a trust policy have to be a mapping of tool name to digest.",
+        )
+    for tool, pin in pins.items():
+        _usable_pin(tool, pin)
+
+
+def _usable_pin(tool: str, pin: object) -> str:
+    """A pin that is not a text, or an empty one, as an unset environment value
+    leaves it, pins nothing."""
+    if not isinstance(pin, str) or not pin.strip(" \t\n\r\0\v"):
+        raise McpError(
+            ErrorCode.SERVER_NOT_CONFIGURED,
+            f"The pin for the tool [{tool}] is not the digest of a definition. Read the "
+            "definition, then record its ToolDefinition.digest(), or remove the pin.",
+            tool=tool,
+        )
+    return pin
 
 
 # -- the result guard --------------------------------------------------------
