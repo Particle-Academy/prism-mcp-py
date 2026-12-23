@@ -32,6 +32,11 @@ async def search_docs() -> None:
 `async def` transport satisfies that contract. The package opens no connections
 itself.
 
+Your transport must not follow redirects. A redirect can send your headers and the
+tool's arguments to an address the server chose. `urllib` follows a 301, 302 or 303
+unless you replace its `HTTPRedirectHandler`. `httpx` does not follow them unless
+you turn that on.
+
 **Breaking change in 0.2.0:** `list_tools()` and `call_tool()` must be awaited,
 and the transport must return an awaitable. Run `search_docs()` in your
 application's event loop. A synchronous embedder must manage that loop itself;
