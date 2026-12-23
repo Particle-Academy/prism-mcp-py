@@ -260,6 +260,47 @@ def test_refuses_an_illegal_header_name() -> None:
         )
 
 
+def tool_with_header_name(name: str) -> dict[str, Any]:
+    schema = {"properties": {"region": {"type": "string", "x-mcp-header": name}}}
+    return {"tools/list": {"tools": [{"name": "find", "inputSchema": schema}]}}
+
+
+@pytest.mark.parametrize(
+    ("name", "offered"),
+    [("Region\n", []), ("Reg\nion", []), ("Region", ["find"])],
+    ids=["line feed at the end", "line feed inside", "ordinary"],
+)
+def test_offers_a_tool_only_when_its_header_name_is_a_whole_token(
+    name: str, offered: list[str]
+) -> None:
+    send, sent = transport(
+        tool_with_header_name(name) | {"tools/call": {"content": [{"type": "text", "text": "ok"}]}}
+    )
+    client = Client("docs", send, trust=TrustPolicy.allowing_every_tool())
+
+    async def list_and_call() -> list[str]:
+        tools = await client.list_tools()
+        for tool in tools:
+            await client.call_tool(tool, {"region": "eu"})
+        return [tool.name for tool in tools]
+
+    assert asyncio.run(list_and_call()) == offered
+    calls = [request.headers for request in sent if request.method == "tools/call"]
+    assert calls == [{f"Mcp-Param-{name}": "eu"} for _ in offered]
+
+
+@pytest.mark.parametrize(
+    "name", ["Region\n", "Reg\nion"], ids=["line feed at the end", "line feed inside"]
+)
+def test_refuses_a_trusted_tool_whose_header_name_is_not_a_whole_token(name: str) -> None:
+    send, _ = transport(tool_with_header_name(name))
+
+    with pytest.raises(McpError) as caught:
+        asyncio.run(Client("docs", send, trust=TrustPolicy.allowing(["find"])).list_tools())
+
+    assert caught.value.code == "mirrored_parameter_refused"
+
+
 @pytest.mark.parametrize("bad", [{"type": "string"}, "", 42, True, None, ["Region"]])
 def test_refuses_an_annotation_that_is_not_a_string_as_the_reference_does(bad: object) -> None:
     # The reference (PHP MirroredParameters::annotation) refuses `! is_string($name)`. This port used to SKIP

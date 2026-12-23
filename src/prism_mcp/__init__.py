@@ -701,7 +701,7 @@ def _walk_schema(
         if isinstance(annotation, str):
             kind = raw.get("type")
 
-            if not _HEADER_TOKEN.match(annotation):
+            if not _HEADER_TOKEN.fullmatch(annotation):
                 raise McpError(
                     ErrorCode.MIRRORED_PARAMETER_REFUSED,
                     f"The tool [{tool}] is excluded: [{annotation}] is not a legal HTTP header "
