@@ -2,13 +2,24 @@
 
 ## 0.3.1
 
-- **Breaking:** a pin that cannot work is refused. A pin that is `None`, empty or not
-  text, as an unset environment value leaves it, raises `McpError` with
-  `server_not_configured` when the policy is built, before any request. Before, a
-  pin of `None` was dropped and the tool was offered unpinned. Pins that are not a
-  mapping are refused too; before, an empty text, `0`, `False` and an empty list
-  counted as no pins, and a list of pairs was read as a mapping.
-  Pass a dict.
+- **Breaking:** a pin that is `None`, empty or not text is refused. Such a pin, as an
+  unset environment value leaves it, raises `McpError` with
+  `server_not_configured` when the policy is built, before any request. Spaces, tabs
+  and line breaks alone count as empty. Before, a pin of `None` was dropped and the
+  tool was offered unpinned. Pins that are not a mapping are refused too; before, an
+  empty text, `0`, `False` and an empty list counted as no pins, and a list of pairs
+  was read as a mapping. Pass a dict.
+- A pin applies only to a tool with exactly that name, upper and lower case included.
+  A pin whose name matches no trusted tool is not reported, so check the spelling.
+  With `allowing_every_tool()`, a server can offer the same tool under another name,
+  and the pin does not cover that one. Trust and pins are checked in `list_tools()`,
+  not again in `call_tool()`, which asks the gate.
+- **Breaking:** an object of your own given as `guard` has to accept `is_error`.
+  `call_tool()` passes it on every call, and a `guard()` without it raises `TypeError`
+  after the tool has run. Write
+  `def guard(self, server, tool, text, *, is_error=False)`, and in a subclass of
+  `ResultGuard` pass `is_error` on to `super().guard()`. Without that, error text is
+  not cut and is refused over `max_bytes`.
 - Frame header values now follow one rule, byte for byte the same as
   prism-mcp (PHP) and prism-mcp-ts: `&`, `<`, `>`, `"` and `'` become entities, control and
   line-separator characters become numeric references, and a lone surrogate
@@ -22,17 +33,21 @@
   U+2028, U+2029 and the bidirectional controls become numeric references.
   Tab and line feed are kept, so multi-line text stays multi-line, and quotes
   are kept. A lone surrogate becomes U+FFFD in the body as in the header,
-  before error text is capped, on the success path as well as the error path.
+  on the success path as well as the error path.
   A consumer filter receives the server's text unescaped, and what it returns
   is made well-formed and escaped. The rule is the same in prism-mcp (PHP) and
   prism-mcp-ts.
-- A failure during `call_tool()` carries fixed text, the code and numbers in
+- A failure during `call_tool()` carries fixed text and numbers in
   its message: `tool_denied`, `result_too_large` and
   `mirrored_parameter_refused` name no server, tool or header. `McpError` has
-  `server` and `tool` for the application's own logs.
+  `server` and `tool` for the application's own logs. The code is on `code`, not in
+  the message, and `protocol_failure` sets neither `server` nor `tool`.
 - Error text from a tool call (`isError`) is framed with at most 2048 UTF-8
   bytes of it, cut on a whole character and followed by `[truncated]` when
-  longer, counted after the text is made well-formed and before it is escaped.
+  longer. A consumer filter gets the whole error text first, also over the result
+  limit; what it returns is made well-formed, then cut, then escaped. Only your
+  transport bounds how long the text is that the filter gets. With
+  `frame_provenance=False` error text is cut too.
   `error_text()` applies the rule, and
   `ResultGuard.guard()` takes `is_error=True` for error text. An error result
   over the result limit is framed under this rule; a successful result over the
@@ -52,6 +67,8 @@
   model can read more than the limit: 262,144 times `&` arrives as 1,311,189 bytes
   with its frame, when the server and the tool name have one letter each. Before, it
   was 262,613.
+- README: limiting the size and time of an answer is your transport's work, and
+  `aiohttp` and `requests` follow redirects unless told otherwise.
 
 ## 0.3.0
 

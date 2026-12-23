@@ -1,8 +1,8 @@
 """Mirrors prism-mcp-ts/test/model-facing-messages.test.ts.
 
 What the model reads when a call fails. A refusal or failure on the call path
-becomes a tool error the model reads, so its text carries fixed wording, the
-code and numbers only. Text a server chose reaches the model only inside the
+becomes a tool error the model reads, so its text carries fixed wording
+and numbers only. Text a server chose reaches the model only inside the
 escaped frame. These tests enter where a consumer enters and read only what
 comes back.
 """

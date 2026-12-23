@@ -1,7 +1,8 @@
 """Mirrors prism-mcp-ts/test/pins.test.ts.
 
-A pin that is written down holds or is refused, so a pin never looks set while it
-is off. These tests build a policy as an application does, ask for the tools, and
+A pin that is ``None``, empty or not text is refused, and so are pins that are not a
+mapping. A pin applies only to a tool with exactly its name; one for another name is
+not reported. These tests build a policy as an application does, ask for the tools, and
 read only what came back and what the server was sent.
 """
 

@@ -34,8 +34,13 @@ itself.
 
 Your transport must not follow redirects. A redirect can send your headers and the
 tool's arguments to an address the server chose. `urllib` follows a 301, 302 or 303
-unless you replace its `HTTPRedirectHandler`. `httpx` does not follow them unless
-you turn that on.
+unless you replace its `HTTPRedirectHandler`. `aiohttp` and `requests` follow
+redirects unless told otherwise. `httpx` does not follow them unless you turn that
+on.
+
+Your transport also has to limit the size of an answer and the time it may take.
+`max_bytes` counts only what the transport has already read, and it does not apply
+to error text.
 
 **Breaking change in 0.2.0:** `list_tools()` and `call_tool()` must be awaited,
 and the transport must return an awaitable. Run `search_docs()` in your
@@ -60,9 +65,16 @@ follows. So nothing is offered until you say what you trust.
 - **Pins.** Pass `pins={name: digest}`. `ToolDefinition.digest()` covers the
   tool's name, title, description and input schema, so a server that rewrites a
   description after you trusted it is refused with `tool_definition_changed`.
+  A pin applies only to a tool with exactly that name, upper and lower case
+  included. A pin whose name matches no trusted tool is not reported, so check the
+  spelling. With `allowing_every_tool()`, a server can offer the same tool under
+  another name, and the pin does not cover that one.
   A pin that is `None`, empty or not text, as an unset environment value leaves it,
   is refused with `server_not_configured` when the policy is built, and so are pins
-  that are not a mapping.
+  that are not a mapping. Spaces, tabs and line breaks alone count as empty.
+
+Trust and pins are checked in `list_tools()`, when the tool list is taken, not again
+in `call_tool()`, which asks the gate and sends the definition you give it.
 
 Wildcard trust also permits discovery of an empty server. Missing explicitly
 configured tool names produce a native `McpDiagnosticWarning`. To handle the
@@ -88,8 +100,8 @@ no configured tool names to report.
 
 A `gate` callable `(server, tool, arguments) -> bool` is asked before every
 call; returning `False` raises `tool_denied`. It may be sync or `async def`; an
-async verdict is awaited before anything is sent. The default allows every call that
-trust admitted, and `deny_all` refuses them all.
+async verdict is awaited before anything is sent. The default allows every call,
+and `deny_all` refuses them all.
 
 ## Results
 
@@ -107,8 +119,10 @@ Every result passes through a `ResultGuard` before it reaches you:
   U+007F-U+009F, U+2028, U+2029 and the bidirectional controls become numeric
   references. Tab and line feed are kept, and a lone surrogate becomes U+FFFD.
 - A `filter` callable `(server, tool, text) -> text` runs before framing, if you
-  pass one. It must be synchronous; one that returns anything but `str` (an
-  `async def` filter returns a coroutine) raises `TypeError`.
+  pass one. It gets the whole text, of an error too: error text is cut after the
+  filter, and only your transport bounds how long it is before. The filter must be
+  synchronous; one that returns anything but `str` (an `async def` filter returns a
+  coroutine) raises `TypeError`.
 
 The wrapper makes a prompt injection harder. It does not make one impossible,
 and the guard does not scan the text for injection strings.
@@ -117,12 +131,13 @@ Text parts are joined in order. Nontext or malformed object parts produce
 explicit markers such as `[image content omitted: this release passes text
 through only]`; their data and stray `text` fields are not forwarded. Missing
 or nonstring type labels are labelled `unknown`. The same filter and frame apply
-to errors. Error text is capped at 2048 UTF-8 bytes, cut on a whole character
-and followed by `[truncated]` (`error_text()` applies the rule), so an error
-result over `max_bytes` is framed rather than refused. A failed call's message
-carries fixed text, its code and numbers; the server and tool are on
-`McpError.server` and `McpError.tool`. With `frame_provenance=False` the text is
-neither framed nor escaped.
+to errors. What the filter returns for error text is capped at 2048 UTF-8 bytes,
+cut on a whole character and followed by `[truncated]` (`error_text()` applies the
+rule), so an error result over `max_bytes` is framed rather than refused. A failed
+call's message carries fixed text and numbers. The code is on `McpError.code`, and
+the server and tool are on `McpError.server` and `McpError.tool`; a
+`protocol_failure` sets neither of the two. With `frame_provenance=False` the text
+is neither framed nor escaped, and error text is still cut.
 
 The tag covers what a tool call returns. A tool's name, title, description and
 input schema come from `list_tools()` as the server wrote them, neither framed nor
@@ -159,10 +174,12 @@ implement. `is_stateless_protocol(version)` tells the two apart.
 
 ## Errors
 
-Every failure is an `McpError` with a stable `code`: `server_not_trusted`,
+Every refusal by this package is an `McpError` with a stable `code`: `server_not_trusted`,
 `tool_definition_changed`, `tool_denied`, `result_too_large`,
 `mirrored_parameter_refused`, `unsupported_protocol_version`,
-`protocol_failure`, `tool_call_failed`, `server_not_configured`.
+`protocol_failure`, `tool_call_failed`, `server_not_configured`. A filter or gate that
+breaks its contract raises `TypeError`, and your transport's own exceptions pass
+through.
 
 ## Parity
 

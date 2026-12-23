@@ -55,7 +55,8 @@ class ErrorCode(str, Enum):
     PROTOCOL_FAILURE = "protocol_failure"
     #: The tool ran and reported failure.
     TOOL_CALL_FAILED = "tool_call_failed"
-    #: No server is configured under that name, or a pin in its trust policy cannot work.
+    #: No server is configured under that name, or its trust policy holds a pin
+    #: that is None, empty or not text, or pins that are not a mapping.
     SERVER_NOT_CONFIGURED = "server_not_configured"
 
 
@@ -64,7 +65,9 @@ class McpError(Exception):
 
     ``server`` and ``tool`` name what the failure concerns, for the
     application's own logs. A failure on the call path becomes a tool error the
-    model reads, so the message carries fixed text, the code and numbers.
+    model reads, so the message carries fixed text and numbers. The code is on
+    ``code``, not in the message, and ``protocol_failure`` sets neither ``server``
+    nor ``tool``.
     """
 
     def __init__(
@@ -403,17 +406,18 @@ class ResultGuard:
 
     def guard(self, server: str, tool: str, text: str, *, is_error: bool = False) -> str:
         """Frame a result. ``is_error`` frames error text, which is capped by
-        :func:`error_text` rather than refused over ``max_bytes``."""
-        # Made well-formed first, so the cap counts well-formed text and a lone
+        :func:`error_text` rather than refused over ``max_bytes``. The filter gets
+        the whole error text; the cap counts what it returns. A subclass that
+        overrides this passes ``is_error`` on."""
+        # Made well-formed first, so the filter gets well-formed text and a lone
         # surrogate cannot make the size check raise.
         text = _well_formed(text)
-        if is_error:
-            text = error_text(text)
         size = len(text.encode("utf-8"))
 
         # REFUSED LOUDLY rather than truncated. A truncated result is a result
         # the model will reason about as though it were complete. Error text is
         # the exception: it has its own bound, error_text(), and is marked when cut.
+        # Only the transport bounds how long it is here.
         if not is_error and self._max_bytes > 0 and size > self._max_bytes:
             raise McpError(
                 ErrorCode.RESULT_TOO_LARGE,
@@ -438,6 +442,11 @@ class ResultGuard:
             )
 
         filtered = _well_formed(filtered)
+
+        # Cut after the filter, never before: a filter that removes a pattern has
+        # to see all of it.
+        if is_error:
+            filtered = error_text(filtered)
 
         if not self._frame_provenance:
             return filtered
@@ -678,9 +687,12 @@ ERROR_TEXT_LIMIT = 2048
 def error_text(text: str) -> str:
     """Error text from a server, cut for the error path before it is framed.
 
+    Filter first, then cut: a filter that runs on cut text can miss a pattern that
+    crosses the limit. :meth:`ResultGuard.guard` does it in that order.
+
     Over the limit, the longest prefix of at most 2048 UTF-8 bytes that ends on
-    a whole character, followed by ``[truncated]``. Counted as the server wrote
-    it, before anything is escaped. The same rule is written in prism-mcp and
+    a whole character, followed by ``[truncated]``. Counted before anything is
+    escaped. The same rule is written in prism-mcp and
     prism-mcp-ts.
     """
     text = _well_formed(text)
